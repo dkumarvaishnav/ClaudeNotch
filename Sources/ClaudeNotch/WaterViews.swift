@@ -26,16 +26,16 @@ struct WaterPage: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(water.todayTotal.formatted())
                     .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(water.todayTotal >= water.goal ? Palette.green : .white)
+                    .foregroundStyle(water.todayTotal >= water.todayGoal ? Palette.green : .white)
                     .contentTransition(.numericText())
                     .animation(.smooth(duration: 0.25), value: water.todayTotal)
-                Text("/ \(water.goal.formatted()) ml")
+                Text("/ \(water.todayGoal.formatted()) ml")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
                 Spacer()
-                ForEach(WaterStore.sizes, id: \.self) { ml in
-                    PillButton(title: "+\(ml)", style: ml == WaterStore.glass ? .primary(Palette.water) : .secondary) { water.log(ml) }
-                        .help("Log \(ml) ml")
+                ForEach(WaterStore.presets, id: \.self) { preset in
+                    PillButton(title: preset.title, style: preset.ml == 1000 ? .primary(Palette.water) : .secondary) { water.log(preset.ml) }
+                        .help(preset.help)
                 }
                 RoundIcon(symbol: "arrow.uturn.backward") { water.undo() }
                     .disabled(water.today.isEmpty)
@@ -45,7 +45,7 @@ struct WaterPage: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.1))
-                    Capsule().fill(water.todayTotal >= water.goal ? Palette.green : Palette.water)
+                    Capsule().fill(water.todayTotal >= water.todayGoal ? Palette.green : Palette.water)
                         .frame(width: max(water.todayTotal > 0 ? 6 : 0, geo.size.width * water.progress))
                         .animation(.smooth(duration: 0.35), value: water.progress)
                 }
@@ -62,7 +62,7 @@ struct WaterPage: View {
     private func summary(at date: Date) -> String {
         let drinks = water.today
         guard let last = drinks.last else { return "Nothing logged yet today" }
-        let left = max(0, water.goal - water.todayTotal)
+        let left = max(0, water.todayGoal - water.todayTotal)
         let ago = Self.relative(date.timeIntervalSince(last.at))
         let goalText = left == 0 ? "goal reached" : "\(WaterStore.amount(left)) to go"
         return "\(drinks.count) drink\(drinks.count == 1 ? "" : "s") · last \(ago) · \(goalText)"
@@ -101,6 +101,20 @@ struct WaterPage: View {
                 }
             }
             Spacer()
+            Button { water.setGymToday(!water.isGymToday) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "dumbbell.fill").font(.system(size: 10, weight: .semibold))
+                    Text(water.isGymToday ? "Gym day · +\(WaterStore.amount(water.gymBonus))" : "Rest day")
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .foregroundStyle(water.isGymToday ? Palette.water : .white.opacity(0.55))
+                .padding(.horizontal, 9)
+                .frame(height: 22)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Training today raises today's goal. Set your usual gym days in the notch menu.")
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 Text(nextText(at: context.date))
                     .font(.system(size: 11.5))
@@ -115,14 +129,14 @@ struct WaterPage: View {
         if seconds > 6 * 3600 || !Calendar.current.isDate(next, inSameDayAs: date) {
             return "Next at " + next.formatted(date: .omitted, time: .shortened)
         }
-        return seconds < 60 ? "Next reminder soon" : "Next in " + Self.relative(seconds, ago: false)
+        return seconds < 60 ? "Next soon" : "Next in " + Self.relative(seconds, ago: false)
     }
 
     // MARK: Week
 
     private var week: some View {
         let days = water.history(days: 7)
-        let top = max(water.goal, days.map(\.ml).max() ?? 0, 1)
+        let top = max(days.map(\.goal).max() ?? 1, days.map(\.ml).max() ?? 0, 1)
         return HStack(alignment: .bottom, spacing: 14) {
             HStack(alignment: .bottom, spacing: 8) {
                 ForEach(Array(days.enumerated()), id: \.offset) { i, day in
@@ -131,14 +145,14 @@ struct WaterPage: View {
                         ZStack(alignment: .bottom) {
                             Capsule().fill(Color.white.opacity(0.07)).frame(width: 14, height: 46)
                             Capsule()
-                                .fill(day.ml >= water.goal ? Palette.green : Palette.water.opacity(isToday ? 1 : 0.6))
+                                .fill(day.ml >= day.goal ? Palette.green : Palette.water.opacity(isToday ? 1 : 0.6))
                                 .frame(width: 14, height: day.ml == 0 ? 0 : max(5, 46 * CGFloat(day.ml) / CGFloat(top)))
                         }
                         Text(Self.dayLetter(day.day))
                             .font(.system(size: 9.5, weight: isToday ? .bold : .medium))
                             .foregroundStyle(.white.opacity(isToday ? 0.9 : 0.45))
                     }
-                    .help("\(day.day.formatted(.dateTime.weekday(.wide))): \(WaterStore.amount(day.ml))")
+                    .help("\(day.day.formatted(.dateTime.weekday(.wide))): \(WaterStore.amount(day.ml)) of \(WaterStore.amount(day.goal))")
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -146,12 +160,13 @@ struct WaterPage: View {
                 let average = logged.isEmpty ? 0 : logged.reduce(0) { $0 + $1.ml } / logged.count
                 Text("7-day average").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
                 Text(WaterStore.amount(average)).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                Text("Goals met: \(days.filter { $0.ml >= water.goal }.count) of 7")
+                Text("Goals met: \(days.filter { $0.ml >= $0.goal }.count) of 7")
                     .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
-                Text("Daily goal").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
+                Text("Rest-day goal").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
+                    .help("Gym days add \(WaterStore.amount(water.gymBonus)) on top")
                 HStack(spacing: 8) {
                     RoundIcon(symbol: "minus") { water.goal -= 250 }
                     Text(WaterStore.amount(water.goal))
@@ -193,25 +208,33 @@ struct WaterTabIcon: View {
     }
 }
 
-/// The reminder's 4-second pop-up: log a glass, or ask again later.
+/// A reminder's 4-second pop-up.
 struct WaterPeekCard: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var water: WaterStore
 
     var body: some View {
+        let gym = model.waterEvent == .gym
         HStack(spacing: 12) {
-            Image(systemName: "drop.fill")
+            Image(systemName: gym ? "dumbbell.fill" : "drop.fill")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Palette.water)
                 .frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Time for some water").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
-                Text("\(WaterStore.amount(water.todayTotal)) of \(WaterStore.amount(water.goal)) today")
+                Text(gym ? "Gym soon: fill your bottle" : "Take a few sips")
+                    .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
+                Text(gym ? "Take a full 1 L for training, with your creatine"
+                         : "\(WaterStore.amount(water.todayTotal)) of \(WaterStore.amount(water.todayGoal)) today")
                     .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.55))
             }
             Spacer()
-            PillButton(title: "Snooze 10 min") { water.snooze(minutes: 10); model.actions?.close() }
-            PillButton(title: "+\(WaterStore.glass) ml", style: .primary(Palette.water)) { water.log(WaterStore.glass); model.actions?.close() }
+            if gym {
+                PillButton(title: "Got it", style: .primary(Palette.water)) { model.actions?.close() }
+            } else {
+                PillButton(title: "Snooze 10 min") { water.snooze(minutes: 10); model.actions?.close() }
+                PillButton(title: "Bottle done +1 L") { water.log(1000); model.actions?.close() }
+                PillButton(title: "Sipped", style: .primary(Palette.water)) { model.actions?.close() }
+            }
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 10)

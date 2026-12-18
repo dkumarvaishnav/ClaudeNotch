@@ -28,8 +28,9 @@ enum DebugHooks {
             case "tab:water": all.first?.select(.water)
             case "water-remind": water.fire()
             case "water-undo": water.undo()
+            case "water-gym": all.first?.peekWater(.gym)
             case "water-state":
-                NSLog("water today=\(water.todayTotal)/\(water.goal) drinks=\(water.today.count) on=\(water.remindersOn) every=\(water.interval) next=\(String(describing: water.nextReminder))")
+                NSLog("water today=\(water.todayTotal)/\(water.todayGoal) gym=\(water.isGymToday) drinks=\(water.today.count) on=\(water.remindersOn) every=\(water.interval) next=\(String(describing: water.nextReminder)) cue=\(String(describing: water.nextGymCue()))")
             case "tab:shelf": all.first?.select(.shelf)
             case "pomodoro": timer.page = .pomodoro; timer.startFocus()
             case "pause": timer.pause()

@@ -314,8 +314,9 @@ final class NotchController: NotchActions {
     }
 
     /// The water reminder's 4-second pop-up.
-    func peekWater() {
+    func peekWater(_ event: WaterStore.Event) {
         guard [.collapsed, .peek, .timerPeek, .waterPeek].contains(model.mode) else { return }
+        model.waterEvent = event
         model.tabMove = 0
         model.mode = .waterPeek
         peekUntil = Date().addingTimeInterval(Self.peekDuration)

@@ -24,6 +24,8 @@ enum Snapshot {
             ("expanded", .expanded),
             ("peek", .peek),
             ("detail", .detail(store.sessions.first { $0.status == "idle" }?.id ?? store.sessions.first?.id ?? "")),
+            ("water-drink", .waterPeek),
+            ("water-gym", .waterPeek),
         ]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for (name, mode) in modes {
@@ -34,6 +36,7 @@ enum Snapshot {
                                    timer: timer, shelf: shelf,
                                    water: WaterStore(defaults: UserDefaults(suiteName: "ClaudeNotchSnapshot") ?? .standard))
             model.mode = mode
+            if name == "water-gym" { model.waterEvent = .gym }
             let size = model.maxBodySize
             let view = ZStack(alignment: .top) {
                 LinearGradient(colors: [Color(white: 0.55), Color(white: 0.35)], startPoint: .top, endPoint: .bottom)

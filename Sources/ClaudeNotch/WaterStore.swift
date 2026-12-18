@@ -1,44 +1,73 @@
 import Foundation
 import Combine
 
-/// Water you drink today, a daily goal, and a gentle reminder to drink.
+/// Water you drink each day, a goal that grows on gym days, and gentle reminders to drink.
 ///
-/// Reminders count from your last drink (logging one resets the clock), only come during waking hours,
-/// and wait while you're away from the Mac, so they never pile up. Like the timer, nothing ticks in the
-/// background: one one-shot timer fires when the next reminder is due.
+/// Built around a late schedule: reminders run from waking (10:30) until an hour or two before sleep (1:00,
+/// past midnight), and a "day" runs from 5:00 to 5:00, so a glass at 1:30 still counts toward the day you're
+/// living. Reminders count from your last drink or reminder, and wait while you're away from the Mac. On gym
+/// days you also get one nudge before the gym to fill your bottle. Nothing ticks in the background: one
+/// one-shot timer fires when the next thing is due.
 final class WaterStore: ObservableObject {
     struct Drink: Codable, Equatable {
         var at: Date
         var ml: Int
     }
 
-    static let intervals = [15, 30, 45, 60]   // minutes between reminders
-    static let sizes = [150, 250, 500]        // quick-log buttons, in ml
-    static let glass = 250                    // what the reminder's button logs
+    struct Preset: Equatable, Hashable {
+        var title: String
+        var ml: Int
+        var help: String
+    }
+
+    enum Event: Equatable {
+        case drink     // time for a few sips
+        case gym       // the gym is coming up: fill the bottle
+    }
+
+    static let intervals = [15, 30, 45, 60]     // minutes between reminders
+    static let presets = [
+        Preset(title: "+250", ml: 250, help: "A glass, or about a quarter of your bottle"),
+        Preset(title: "+500", ml: 500, help: "Half your bottle"),
+        Preset(title: "Bottle 1 L", ml: 1000, help: "You finished (and refilled) your 1 L bottle"),
+        Preset(title: "Shake", ml: 350, help: "A protein shake (about 350 ml of water)"),
+    ]
     static let keepDays = 90
 
     @Published private(set) var drinks: [Drink] = []
     @Published private(set) var nextReminder: Date?
     @Published var remindersOn = true { didSet { changed() } }
-    @Published var interval = 30 {
+    @Published var interval = 45 {
         didSet {
-            if !Self.intervals.contains(interval) { interval = 30 } else { changed() }
+            if !Self.intervals.contains(interval) { interval = 45 } else { changed() }
         }
     }
-    @Published var goal = 2500 {
+    /// The rest-day goal; gym days add `gymBonus`.
+    @Published var goal = 3500 {
         didSet {
             let clamped = min(max(goal, 500), 6000)
             if clamped != goal { goal = clamped } else { save() }
         }
     }
-    /// Reminders only between these hours (local time).
-    var startHour = 8
-    var endHour = 22
+    @Published var gymBonus = 1000 { didSet { save() } }
+    /// Weekdays you train (Calendar numbering: 1 = Sunday … 7 = Saturday).
+    @Published var gymWeekdays: Set<Int> = [2, 3, 4, 5, 6, 7] { didSet { changed() } }
+    @Published private(set) var gymOverrides: [String: Bool] = [:]   // "2026-12-18": true/false for one day
 
-    let reminders = PassthroughSubject<Void, Never>()
+    // Your day, in minutes after midnight. The waking window may run past midnight.
+    var wakeMinute = 10 * 60 + 30 { didSet { schedule() } }      // first reminder an interval after this
+    var quietMinute = 1 * 60 { didSet { schedule() } }           // no reminders from here until waking
+    var gymMinute = 20 * 60 { didSet { schedule() } }            // when training starts
+    var gymCueLead = 45                                           // minutes before it, the "fill your bottle" nudge
+    /// A day's log runs from this hour to the same hour the next morning.
+    var dayStartHour = 5
+
+    /// Each reminder, as it happens.
+    let reminders = PassthroughSubject<Event, Never>()
 
     private var lastReminder: Date?
     private var snoozedUntil: Date?
+    private var lastGymCueDay: String?
     private let launched: Date
     private var alarm: Timer?
     private var restoring = false
@@ -57,19 +86,51 @@ final class WaterStore: ObservableObject {
         schedule()
     }
 
+    // MARK: - Days
+
+    /// The day a moment belongs to: before `dayStartHour` it still counts as yesterday.
+    func day(of date: Date) -> Date {
+        calendar.startOfDay(for: date.addingTimeInterval(-TimeInterval(dayStartHour * 3600)))
+    }
+
+    private func key(_ day: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
+    func isGymDay(_ day: Date) -> Bool {
+        gymOverrides[key(day)] ?? gymWeekdays.contains(calendar.component(.weekday, from: day))
+    }
+
+    var isGymToday: Bool { isGymDay(day(of: now())) }
+
+    /// Train today or not, just for today (the weekly pattern stays).
+    func setGymToday(_ on: Bool) {
+        let today = day(of: now())
+        let k = key(today)
+        if on == gymWeekdays.contains(calendar.component(.weekday, from: today)) { gymOverrides[k] = nil } else { gymOverrides[k] = on }
+        changed()
+    }
+
+    func goal(for day: Date) -> Int { goal + (isGymDay(day) ? gymBonus : 0) }
+    var todayGoal: Int { goal(for: day(of: now())) }
+
     // MARK: - Reading
 
-    var today: [Drink] { drinks.filter { calendar.isDate($0.at, inSameDayAs: now()) } }
+    var today: [Drink] {
+        let d = day(of: now())
+        return drinks.filter { day(of: $0.at) == d }
+    }
     var todayTotal: Int { today.reduce(0) { $0 + $1.ml } }
-    var progress: Double { goal > 0 ? min(1, Double(todayTotal) / Double(goal)) : 0 }
+    var progress: Double { todayGoal > 0 ? min(1, Double(todayTotal) / Double(todayGoal)) : 0 }
 
-    /// Totals for the last `days` days, oldest first, today last.
-    func history(days: Int = 7) -> [(day: Date, ml: Int)] {
-        let start = calendar.startOfDay(for: now())
+    /// Totals for the last `days` days, oldest first, today last, with each day's own goal.
+    func history(days: Int = 7) -> [(day: Date, ml: Int, goal: Int)] {
+        let start = day(of: now())
         return (0..<days).reversed().map { back in
-            let day = calendar.date(byAdding: .day, value: -back, to: start)!
-            let total = drinks.filter { calendar.isDate($0.at, inSameDayAs: day) }.reduce(0) { $0 + $1.ml }
-            return (day, total)
+            let d = calendar.date(byAdding: .day, value: -back, to: start)!
+            let total = drinks.filter { day(of: $0.at) == d }.reduce(0) { $0 + $1.ml }
+            return (d, total, goal(for: d))
         }
     }
 
@@ -77,7 +138,7 @@ final class WaterStore: ObservableObject {
     static func amount(_ ml: Int) -> String {
         if ml >= 1000 {
             let litres = Double(ml) / 1000
-            return litres == litres.rounded() ? "\(Int(litres)) L" : String(format: "%.1f L", litres).replacingOccurrences(of: ".0 L", with: " L")
+            return litres == litres.rounded() ? "\(Int(litres)) L" : String(format: "%.1f L", litres)
         }
         return "\(ml) ml"
     }
@@ -94,7 +155,7 @@ final class WaterStore: ObservableObject {
 
     /// Takes back today's last drink (a mis-tap).
     func undo() {
-        guard let last = drinks.last, calendar.isDate(last.at, inSameDayAs: now()) else { return }
+        guard let last = drinks.last, day(of: last.at) == day(of: now()) else { return }
         drinks.removeLast()
         changed()
     }
@@ -107,8 +168,8 @@ final class WaterStore: ObservableObject {
 
     // MARK: - Reminders
 
-    /// When the next reminder is due: `interval` after your last drink or reminder (or launch), moved into
-    /// waking hours, never before a snooze ends.
+    /// When the next drink reminder is due: `interval` after your last drink or reminder (or launch), moved
+    /// into waking hours, never before a snooze ends.
     func computeNext() -> Date? {
         guard remindersOn else { return nil }
         let base = [drinks.last?.at, lastReminder, launched].compactMap { $0 }.max() ?? now()
@@ -117,43 +178,73 @@ final class WaterStore: ObservableObject {
         return intoWakingHours(due)
     }
 
-    private func intoWakingHours(_ date: Date) -> Date {
-        let day = calendar.startOfDay(for: date)
-        let opens = calendar.date(bySettingHour: startHour, minute: 0, second: 0, of: day)!
-        let closes = calendar.date(bySettingHour: endHour, minute: 0, second: 0, of: day)!
-        let gap = TimeInterval(interval * 60)
-        if date < opens { return opens.addingTimeInterval(gap) }             // first reminder once the day is under way
-        if date >= closes {
-            let tomorrow = calendar.date(byAdding: .day, value: 1, to: opens)!
-            return tomorrow.addingTimeInterval(gap)
+    /// Today's (or the next gym day's) "fill your bottle" nudge, if it hasn't been given yet.
+    func nextGymCue() -> Date? {
+        guard remindersOn else { return nil }
+        var d = day(of: now())
+        for _ in 0..<8 {
+            if isGymDay(d), key(d) != lastGymCueDay {
+                let cue = calendar.date(byAdding: .minute, value: gymMinute - gymCueLead, to: d)!
+                if cue > now().addingTimeInterval(-15 * 60) { return cue }  // a few minutes late is still useful
+            }
+            d = calendar.date(byAdding: .day, value: 1, to: d)!
         }
-        return date
+        return nil
     }
 
-    /// Called when the reminder is due. Public for the debug hooks and tests.
+    func isAwake(_ date: Date) -> Bool {
+        let m = minuteOfDay(date)
+        return wakeMinute < quietMinute ? (m >= wakeMinute && m < quietMinute) : (m >= wakeMinute || m < quietMinute)
+    }
+
+    private func minuteOfDay(_ date: Date) -> Int {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        return c.hour! * 60 + c.minute!
+    }
+
+    private func intoWakingHours(_ date: Date) -> Date {
+        guard !isAwake(date) else { return date }
+        // Asleep: the first reminder comes an interval after you wake up.
+        var wake = calendar.date(byAdding: .minute, value: wakeMinute, to: calendar.startOfDay(for: date))!
+        if wake <= date { wake = calendar.date(byAdding: .day, value: 1, to: wake)! }
+        return wake.addingTimeInterval(TimeInterval(interval * 60))
+    }
+
+    /// Called when something is due. Public for the debug hooks and tests.
     func fire() {
         guard remindersOn else { return }
         if isAway() {
             // You're not at the Mac: ask again in a minute, and only once you're back.
-            nextReminder = now().addingTimeInterval(60)
-            arm(nextReminder!)
+            nextReminder = computeNext()
+            arm(now().addingTimeInterval(60))
+            return
+        }
+        if let cue = nextGymCue(), cue <= now().addingTimeInterval(30) {
+            lastGymCueDay = key(day(of: now()))
+            save()
+            schedule()
+            reminders.send(.gym)
             return
         }
         lastReminder = now()
         snoozedUntil = nil
         save()
         schedule()
-        reminders.send()
+        reminders.send(.drink)
     }
 
     private func schedule() {
-        nextReminder = computeNext()
-        if let nextReminder { arm(nextReminder) } else { alarm?.invalidate() }
+        let drink = computeNext()
+        nextReminder = drink
+        guard let soonest = [drink, nextGymCue()].compactMap({ $0 }).min() else { alarm?.invalidate(); return }
+        arm(soonest)
     }
 
     private func arm(_ date: Date) {
         alarm?.invalidate()
-        let timer = Timer(fire: max(date, now().addingTimeInterval(1)), interval: 0, repeats: false) { [weak self] _ in self?.fire() }
+        // Wait "this long from now" on the wall clock, so an injected clock (tests) never fires early.
+        let delay = max(1, date.timeIntervalSince(now()))
+        let timer = Timer(fire: Date().addingTimeInterval(delay), interval: 0, repeats: false) { [weak self] _ in self?.fire() }
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         alarm = timer
@@ -165,33 +256,48 @@ final class WaterStore: ObservableObject {
     }
 
     private func prune() {
-        let cutoff = calendar.date(byAdding: .day, value: -Self.keepDays, to: calendar.startOfDay(for: now()))!
+        let cutoff = calendar.date(byAdding: .day, value: -Self.keepDays, to: day(of: now()))!
         drinks.removeAll { $0.at < cutoff }
+        gymOverrides = gymOverrides.filter { $0.key >= key(cutoff) }
     }
 
     // MARK: - Persistence
 
     private struct Saved: Codable {
-        var drinks: [Drink], remindersOn: Bool, interval: Int, goal: Int, lastReminder: Date?, snoozedUntil: Date?
+        var drinks: [Drink], remindersOn: Bool, interval: Int, goal: Int
+        var lastReminder: Date?, snoozedUntil: Date?
+        var gymBonus: Int?, gymWeekdays: [Int]?, gymOverrides: [String: Bool]?, lastGymCueDay: String?
+        var version: Int?
     }
+
+    /// Settings saved before this version used the first draft's defaults (2.5 L, 30 min): move to the new ones.
+    private static let version = 2
 
     private func save() {
         guard !restoring else { return }
         let state = Saved(drinks: drinks, remindersOn: remindersOn, interval: interval, goal: goal,
-                          lastReminder: lastReminder, snoozedUntil: snoozedUntil)
+                          lastReminder: lastReminder, snoozedUntil: snoozedUntil, gymBonus: gymBonus,
+                          gymWeekdays: gymWeekdays.sorted(), gymOverrides: gymOverrides, lastGymCueDay: lastGymCueDay,
+                          version: Self.version)
         if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: "water") }
     }
 
     private func restore() {
         guard let data = defaults.data(forKey: "water"), let s = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         restoring = true
-        defer { restoring = false }
+        defer { restoring = false; save() }
         drinks = s.drinks
         remindersOn = s.remindersOn
-        interval = s.interval
-        goal = s.goal
         lastReminder = s.lastReminder
         snoozedUntil = s.snoozedUntil
+        if (s.version ?? 1) >= Self.version {
+            interval = s.interval
+            goal = s.goal
+            gymBonus = s.gymBonus ?? gymBonus
+            gymWeekdays = Set(s.gymWeekdays ?? Array(gymWeekdays))
+            gymOverrides = s.gymOverrides ?? [:]
+            lastGymCueDay = s.lastGymCueDay
+        }
         prune()
     }
 }

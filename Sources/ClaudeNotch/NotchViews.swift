@@ -58,6 +58,7 @@ final class NotchModel: ObservableObject {
     @Published var tabMove: CGFloat = 0
     @Published var dropTargeted = false              // a drag is over the open shelf
     @Published var timerEvent: TimerStore.Finish?    // what the timer pop-up is about
+    @Published var waterEvent: WaterStore.Event = .drink
     @Published var hoveredRow: String?
     // Detail view input.
     @Published var draft = ""

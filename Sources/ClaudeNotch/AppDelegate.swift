@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             .store(in: &bag)
         water.reminders
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.remindToDrink() }
+            .sink { [weak self] event in self?.remindToDrink(event) }
             .store(in: &bag)
         // Requests answered in the app or terminal are let go as soon as the session moves on.
         store.$sessions
@@ -179,11 +179,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         target?.peek()
     }
 
-    private func remindToDrink() {
-        if Settings.sounds { NSSound(named: "Bottle")?.play() }
+    private func remindToDrink(_ event: WaterStore.Event) {
+        if Settings.sounds { NSSound(named: event == .gym ? "Hero" : "Bottle")?.play() }
         let p = NSEvent.mouseLocation
         let target = controllers.first { NSMouseInRect(p, $0.screen.frame, false) } ?? controllers.first
-        target?.peekWater()
+        target?.peekWater(event)
     }
 
     private func handle(_ event: TimerStore.Finish) {
@@ -268,6 +268,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             menu.addItem(warning)
         }
         menu.addItem(item("Clipboard History on the Shelf", #selector(toggleHistory), on: shelf.historyOn))
+        let gym = NSMenuItem(title: "Gym Days (Water Goal +\(WaterStore.amount(water.gymBonus)))", action: nil, keyEquivalent: "")
+        let days = NSMenu()
+        for (i, name) in Calendar.current.weekdaySymbols.enumerated() {
+            let day = item(name, #selector(toggleGymDay(_:)), on: water.gymWeekdays.contains(i + 1))
+            day.tag = i + 1
+            days.addItem(day)
+        }
+        gym.submenu = days
+        menu.addItem(gym)
         menu.addItem(item("Play Sounds", #selector(toggleSounds), on: Settings.sounds))
         menu.addItem(item("Pop Open on Updates", #selector(togglePeek), on: Settings.peek))
         menu.addItem(item("Show on All Displays", #selector(toggleDisplays), on: Settings.allDisplays))
@@ -285,6 +294,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     }
 
     @objc private func newSession() { Jumper.newSession() }
+    @objc private func toggleGymDay(_ sender: NSMenuItem) {
+        if water.gymWeekdays.contains(sender.tag) { water.gymWeekdays.remove(sender.tag) } else { water.gymWeekdays.insert(sender.tag) }
+    }
     @objc private func toggleSounds() { Settings.sounds.toggle() }
     @objc private func toggleHistory() { shelf.setHistory(!shelf.historyOn) }
     @objc private func togglePeek() { Settings.peek.toggle() }

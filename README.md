@@ -74,13 +74,13 @@ Timers survive a restart of the app; a countdown that ran out while it was close
 
 ![water](docs/water.png)
 
-Log a drink with **+150 / +250 / +500 ml** (↩ takes the last one back), and watch today's total fill toward your daily goal (− / + in steps of 250 ml). The week chart shows the last 7 days; full days turn green.
+Log what you drink: **+250**, **+500**, **Bottle 1 L** (tap it each time you finish and refill a 1 L bottle) or **Shake** (350 ml). ↩ takes the last one back. Today's total fills toward your goal: **3.5 L on rest days, +1 L on gym days**. Toggle today with **Gym day / Rest day**, set your usual training days under **Gym Days** in the notch menu, and change the rest-day goal with − / +. The week chart shows the last 7 days against each day's own goal; full days turn green.
 
-**Reminders** come every 15, 30, 45 or 60 minutes, counted from your last drink, so logging one resets the clock. They only come between 8:00 and 22:00, and wait while you're away from the Mac (no input for 3 minutes, or the screen is locked), so they never pile up.
+**Reminders** come every 15, 30, 45 or 60 minutes (45 by default), counted from your last drink, so logging resets the clock. They run on a late schedule, **10:30 to 1:00**, and a day's log runs from 5:00 to 5:00, so a glass after midnight still counts toward the day you're in. They wait while you're away from the Mac (no input for 3 minutes, or the screen is locked), so they never pile up.
 
 ![water reminder](docs/water-reminder.png)
 
-A reminder is the usual 4-second pop-up with a soft sound: **+250 ml** logs a glass, **Snooze 10 min** asks again later. Your log stays on this Mac for 90 days.
+A reminder is the usual 4-second pop-up with a soft sound: **Sipped** closes it, **Bottle done +1 L** logs a bottle, **Snooze 10 min** asks again later. On gym days you also get one nudge at **19:15**, before you leave, to fill your bottle. Your log stays on this Mac for 90 days.
 
 ## Shelf
 
@@ -190,7 +190,7 @@ Debug builds have test tools that release builds leave out:
   - `allow`, `deny`, `answer:<option>`, `reply:<text>`
   - `tab:claude|timer|water|shelf`, `hold` / `release` (keep the open notch open for screenshots)
   - `timer:<seconds>`, `pomodoro`, `pause`, `resume`, `skip`, `finish`, `reset`, `timer-state`
-  - `water:<ml>`, `water-undo`, `water-remind`, `water-state`
+  - `water:<ml>`, `water-undo`, `water-remind`, `water-gym`, `water-state`
   - `shelf:text:<text>`, `shelf:file:<path>`, `shelf:image:<png>` (dropped through the same path as a real drag), `droptarget`, `history`, `shelf-state`
   - `shot:<file.png>`: a window-server capture
   - `film:<prefix>,expand|collapse`: frames mid-animation
