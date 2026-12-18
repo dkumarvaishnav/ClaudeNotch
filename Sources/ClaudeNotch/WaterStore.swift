@@ -27,9 +27,10 @@ final class WaterStore: ObservableObject {
 
     static let intervals = [15, 30, 45, 60]     // minutes between reminders
     static let presets = [
+        Preset(title: "+150", ml: 150, help: "A small cup"),
         Preset(title: "+250", ml: 250, help: "A glass, or about a quarter of your bottle"),
+        Preset(title: "+500", ml: 500, help: "Half your bottle"),
         Preset(title: "Bottle 1 L", ml: 1000, help: "You finished (and refilled) your 1 L bottle"),
-        Preset(title: "Shake", ml: 350, help: "A protein shake (about 350 ml of water)"),
     ]
     static let keepDays = 90
 
