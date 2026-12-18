@@ -31,7 +31,8 @@ enum Snapshot {
             let shelf = ShelfStore(pasteboard: NSPasteboard(name: .init("ClaudeNotchSnapshot")),
                                    defaults: UserDefaults(suiteName: "ClaudeNotchSnapshot") ?? .standard)
             let model = NotchModel(hasNotch: geometry.hasNotch, notchWidth: geometry.width, notchHeight: geometry.height,
-                                   timer: timer, shelf: shelf)
+                                   timer: timer, shelf: shelf,
+                                   water: WaterStore(defaults: UserDefaults(suiteName: "ClaudeNotchSnapshot") ?? .standard))
             model.mode = mode
             let size = model.maxBodySize
             let view = ZStack(alignment: .top) {

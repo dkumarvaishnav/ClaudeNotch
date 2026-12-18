@@ -39,10 +39,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
     private let timer = TimerStore(defaults: UserDefaults(suiteName: "ClaudeNotchDebug") ?? .standard)
     private let shelf = ShelfStore(pasteboard: NSPasteboard(name: .init("ClaudeNotchDebug")),
                                    defaults: UserDefaults(suiteName: "ClaudeNotchDebug") ?? .standard)
+    private let water = WaterStore(defaults: UserDefaults(suiteName: "ClaudeNotchDebug") ?? .standard, isAway: AppDelegate.isAway)
     #else
     private let timer = TimerStore()
     private let shelf = ShelfStore()
+    private let water = WaterStore(isAway: AppDelegate.isAway)
     #endif
+
+    /// No keyboard, mouse or trackpad for 3 minutes (or the screen is locked): reminders wait for you.
+    static func isAway() -> Bool {
+        let kinds: [CGEventType] = [.mouseMoved, .keyDown, .leftMouseDown, .scrollWheel]
+        let idle = kinds.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
+        let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+        return idle > 180 || locked
+    }
     private let dragPasteboard = NSPasteboard(name: .drag)
     private lazy var dragBaseline = dragPasteboard.changeCount
     private var draggingContent = false
@@ -81,6 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] event in self?.handle(event) }
             .store(in: &bag)
+        water.reminders
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.remindToDrink() }
+            .store(in: &bag)
         // Requests answered in the app or terminal are let go as soon as the session moves on.
         store.$sessions
             .receive(on: DispatchQueue.main)
@@ -104,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         #if DEBUG
         // Remote control for testing. Opt-in, since any local process could post these notifications.
         if ProcessInfo.processInfo.environment["CLAUDENOTCH_DEBUG"] == "1" {
-            DebugHooks.install(controllers: { [weak self] in self?.controllers ?? [] }, store: store, timer: timer, shelf: shelf, app: self)
+            DebugHooks.install(controllers: { [weak self] in self?.controllers ?? [] }, store: store, timer: timer, shelf: shelf, water: water, app: self)
         }
         #endif
     }
@@ -141,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
             let notched = NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
             screens = [notched ?? NSScreen.main].compactMap { $0 }
         }
-        controllers = screens.map { NotchController(screen: $0, store: store, timer: timer, shelf: shelf, app: self) }
+        controllers = screens.map { NotchController(screen: $0, store: store, timer: timer, shelf: shelf, water: water, app: self) }
     }
 
     private func handle(_ event: SessionEvent) {
@@ -163,6 +177,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, AppActions {
         let p = NSEvent.mouseLocation
         let target = controllers.first { NSMouseInRect(p, $0.screen.frame, false) } ?? controllers.first
         target?.peek()
+    }
+
+    private func remindToDrink() {
+        if Settings.sounds { NSSound(named: "Bottle")?.play() }
+        let p = NSEvent.mouseLocation
+        let target = controllers.first { NSMouseInRect(p, $0.screen.frame, false) } ?? controllers.first
+        target?.peekWater()
     }
 
     private func handle(_ event: TimerStore.Finish) {

@@ -102,7 +102,7 @@ final class NotchController: NotchActions {
     private static let leaveDelay: TimeInterval = 0.22
     private static let peekDuration: TimeInterval = 4
 
-    init(screen: NSScreen, store: SessionStore, timer: TimerStore, shelf: ShelfStore, app: AppActions) {
+    init(screen: NSScreen, store: SessionStore, timer: TimerStore, shelf: ShelfStore, water: WaterStore, app: AppActions) {
         self.screen = screen
         self.store = store
         self.timer = timer
@@ -110,7 +110,7 @@ final class NotchController: NotchActions {
         self.app = app
         geometry = NotchGeometry(screen: screen)
         model = NotchModel(hasNotch: geometry.hasNotch, notchWidth: geometry.width, notchHeight: geometry.height,
-                           timer: timer, shelf: shelf)
+                           timer: timer, shelf: shelf, water: water)
 
         let maxBody = model.maxBodySize
         let size = NSSize(width: maxBody.width + 2 * shadowPad, height: maxBody.height + shadowPad)
@@ -137,8 +137,9 @@ final class NotchController: NotchActions {
         // The shape follows whatever changes its size (mode, tab, sessions, timer, shelf), one run-loop
         // turn later so the new values are in place; Core Animation does the moving.
         reshape(mode: model.mode, sessions: store.sessions, animated: false)
-        Publishers.Merge4(model.objectWillChange.map { _ in () }, store.$sessions.map { _ in () },
-                          timer.objectWillChange.map { _ in () }, shelf.objectWillChange.map { _ in () })
+        Publishers.Merge5(model.objectWillChange.map { _ in () }, store.$sessions.map { _ in () },
+                          timer.objectWillChange.map { _ in () }, shelf.objectWillChange.map { _ in () },
+                          water.objectWillChange.map { _ in () })
             .receive(on: RunLoop.main)
             .sink { [weak self] in
                 guard let self else { return }
@@ -239,7 +240,7 @@ final class NotchController: NotchActions {
             }
             // A notification: a few seconds, then back into the notch. The coloured dot stays until you look.
             if let until = peekUntil, now >= until { collapse() }
-        case .timerPeek:
+        case .timerPeek, .waterPeek:
             // Same few seconds, but its buttons work once you reach for them, and it waits while you do.
             if !peekArmed {
                 if !inside { peekArmed = true }
@@ -303,10 +304,20 @@ final class NotchController: NotchActions {
 
     /// The timer's 4-second pop-up.
     func peekTimer(_ event: TimerStore.Finish) {
-        guard [.collapsed, .peek, .timerPeek].contains(model.mode) else { return }
+        guard [.collapsed, .peek, .timerPeek, .waterPeek].contains(model.mode) else { return }
         model.timerEvent = event
         model.tabMove = 0
         model.mode = .timerPeek
+        peekUntil = Date().addingTimeInterval(Self.peekDuration)
+        peekArmed = !bodyRect.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation)
+        recheck(after: Self.peekDuration)
+    }
+
+    /// The water reminder's 4-second pop-up.
+    func peekWater() {
+        guard [.collapsed, .peek, .timerPeek, .waterPeek].contains(model.mode) else { return }
+        model.tabMove = 0
+        model.mode = .waterPeek
         peekUntil = Date().addingTimeInterval(Self.peekDuration)
         peekArmed = !bodyRect.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation)
         recheck(after: Self.peekDuration)

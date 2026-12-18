@@ -29,6 +29,7 @@ struct PanelHeader: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(timer.isActive ? Palette.timer(timer.kind) : .white.opacity(0.7))
                 }
+                tab(.water, "Water") { WaterTabIcon(water: model.water) }
                 tab(.shelf, "Shelf") {
                     Image(systemName: shelf.items.isEmpty ? "tray" : "tray.full.fill")
                         .font(.system(size: 11.5, weight: .semibold))
@@ -75,7 +76,7 @@ struct PanelHeader: View {
 
     /// The tab that's showing (none while a pop-up is up).
     private var selectedTab: NotchModel.Tab? {
-        model.mode == .peek || model.mode == .timerPeek ? nil : model.tab
+        model.mode == .peek || model.mode == .timerPeek || model.mode == .waterPeek ? nil : model.tab
     }
 
     /// The active tab shows its name; the others are just an icon.
@@ -127,6 +128,8 @@ struct PanelHeader: View {
             SummaryChips(sessions: sessions)
         case .timer:
             if timer.kind.isPomodoro, timer.isActive || timer.awaitingFocus { RoundDots(timer: timer) }
+        case .water:
+            EmptyView()
         case .shelf:
             if !shelf.items.isEmpty { SmallButton(title: "Clear", help: "Empty the shelf") { shelf.clear() } }
         }

@@ -10,7 +10,7 @@ enum DebugHooks {
     private static var observer: NSObjectProtocol?
 
     static func install(controllers: @escaping () -> [NotchController], store: SessionStore, timer: TimerStore,
-                        shelf: ShelfStore, app: AppActions) {
+                        shelf: ShelfStore, water: WaterStore, app: AppActions) {
         observer = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("ClaudeNotch.debug"), object: nil, queue: .main
         ) { note in
@@ -25,6 +25,11 @@ enum DebugHooks {
             case "release": NotchController.debugHold = false
             case "tab:claude": all.first?.select(.claude)
             case "tab:timer": all.first?.select(.timer)
+            case "tab:water": all.first?.select(.water)
+            case "water-remind": water.fire()
+            case "water-undo": water.undo()
+            case "water-state":
+                NSLog("water today=\(water.todayTotal)/\(water.goal) drinks=\(water.today.count) on=\(water.remindersOn) every=\(water.interval) next=\(String(describing: water.nextReminder))")
             case "tab:shelf": all.first?.select(.shelf)
             case "pomodoro": timer.page = .pomodoro; timer.startFocus()
             case "pause": timer.pause()
@@ -43,7 +48,9 @@ enum DebugHooks {
             case "allow": if let p = target?.permission { NSLog("allow → \(app.allow(p, always: false, answers: nil))") }
             case "deny": if let p = target?.permission { NSLog("deny → \(app.deny(p, note: "not now"))") }
             default:
-                if command.hasPrefix("timer:"), let seconds = TimeInterval(command.dropFirst(6)) {
+                if command.hasPrefix("water:"), let ml = Int(command.dropFirst(6)) {
+                    water.log(ml)
+                } else if command.hasPrefix("timer:"), let seconds = TimeInterval(command.dropFirst(6)) {
                     timer.page = .timer
                     timer.begin(.timer, seconds: seconds)
                 } else if command.hasPrefix("shelf:") {

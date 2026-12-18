@@ -5,7 +5,7 @@
 <h1 align="center">ClaudeNotch</h1>
 
 <p align="center">
-  <b>Claude Code, a timer, Pomodoro and a shelf, living in your MacBook's notch.</b><br>
+  <b>Claude Code, a timer, Pomodoro, water reminders and a shelf, living in your MacBook's notch.</b><br>
   Watch and answer every Claude Code session, time your focus, and carry files between apps and Spaces, without leaving what you're doing.
 </p>
 
@@ -70,6 +70,18 @@ When a session finishes, fails or needs you, the notch pops open for 4 seconds a
 
 Timers survive a restart of the app; a countdown that ran out while it was closed just ends.
 
+## Water
+
+![water](docs/water.png)
+
+Log a drink with **+150 / +250 / +500 ml** (↩ takes the last one back), and watch today's total fill toward your daily goal (− / + in steps of 250 ml). The week chart shows the last 7 days; full days turn green.
+
+**Reminders** come every 15, 30, 45 or 60 minutes, counted from your last drink, so logging one resets the clock. They only come between 8:00 and 22:00, and wait while you're away from the Mac (no input for 3 minutes, or the screen is locked), so they never pile up.
+
+![water reminder](docs/water-reminder.png)
+
+A reminder is the usual 4-second pop-up with a soft sound: **+250 ml** logs a glass, **Snooze 10 min** asks again later. Your log stays on this Mac for 90 days.
+
 ## Shelf
 
 ![shelf](docs/shelf.png)
@@ -104,7 +116,7 @@ Either way, right-click the notch → **Launch at Login** to keep it running. On
 
 ## Use it
 
-- **Hover** the notch to open it, then pick **Claude**, **Timer** or **Shelf** at the top left. Move away to close it.
+- **Hover** the notch to open it, then pick **Claude**, **Timer**, **Water** or **Shelf** at the top left. Move away to close it.
 - **Drag** something to the notch to park it on the shelf.
 - **Click a session** for its detail card. It stays open while you read or type, and closes with **Esc**, ✕, or a click outside. **Open ↗** jumps to the session in the Claude desktop app, or brings its terminal or editor to the front.
 - **Right-click** the notch (or click `…`) for settings: Allow/Deny & Reply, clipboard history, sounds, pop-ups, all displays, launch at login, quit.
@@ -154,7 +166,7 @@ If you delete the app without step 1, the hooks stay in `settings.json`. They do
 
 ```bash
 swift build      # debug build (app + helper)
-swift test       # unit tests: settings.json editing, transcripts, request details, timer, shelf
+swift test       # unit tests: settings.json editing, transcripts, request details, timer, water, shelf
 ./package.sh     # dist/ClaudeNotch-<version>.dmg: universal (Apple silicon + Intel), ad-hoc signed
 swift tools/make-icon.swift   # redraw Resources/AppIcon.icns
 ```
@@ -176,8 +188,9 @@ Debug builds have test tools that release builds leave out:
 - `CLAUDENOTCH_DEBUG=1` turns on the `ClaudeNotch.debug` distributed notification. Commands:
   - `expand`, `peek`, `collapse`, `detail[:id]`
   - `allow`, `deny`, `answer:<option>`, `reply:<text>`
-  - `tab:claude|timer|shelf`, `hold` / `release` (keep the open notch open for screenshots)
+  - `tab:claude|timer|water|shelf`, `hold` / `release` (keep the open notch open for screenshots)
   - `timer:<seconds>`, `pomodoro`, `pause`, `resume`, `skip`, `finish`, `reset`, `timer-state`
+  - `water:<ml>`, `water-undo`, `water-remind`, `water-state`
   - `shelf:text:<text>`, `shelf:file:<path>`, `shelf:image:<png>` (dropped through the same path as a real drag), `droptarget`, `history`, `shelf-state`
   - `shot:<file.png>`: a window-server capture
   - `film:<prefix>,expand|collapse`: frames mid-animation

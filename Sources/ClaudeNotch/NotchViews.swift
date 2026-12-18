@@ -39,10 +39,17 @@ protocol NotchActions: AnyObject {
 // MARK: - Model (one per display)
 
 final class NotchModel: ObservableObject {
-    enum Mode: Equatable { case collapsed, peek, timerPeek, expanded, detail(String) }
+    enum Mode: Equatable { case collapsed, peek, timerPeek, waterPeek, expanded, detail(String) }
     enum Tab: String {
-        case claude, timer, shelf
-        var order: Int { self == .claude ? 0 : self == .timer ? 1 : 2 }
+        case claude, timer, water, shelf
+        var order: Int {
+            switch self {
+            case .claude: return 0
+            case .timer: return 1
+            case .water: return 2
+            case .shelf: return 3
+            }
+        }
     }
 
     @Published var mode: Mode = .collapsed
@@ -69,6 +76,7 @@ final class NotchModel: ObservableObject {
     let notchHeight: CGFloat
     let timer: TimerStore
     let shelf: ShelfStore
+    let water: WaterStore
 
     static let rowHeight: CGFloat = 52
     static let maxRows = 7
@@ -78,13 +86,15 @@ final class NotchModel: ObservableObject {
     static let detailHeight: CGFloat = 520
     static let timerHeight: CGFloat = 214
     static let timerPeekHeight: CGFloat = 62
+    static let waterHeight: CGFloat = 206
 
-    init(hasNotch: Bool, notchWidth: CGFloat, notchHeight: CGFloat, timer: TimerStore, shelf: ShelfStore) {
+    init(hasNotch: Bool, notchWidth: CGFloat, notchHeight: CGFloat, timer: TimerStore, shelf: ShelfStore, water: WaterStore) {
         self.hasNotch = hasNotch
         self.notchWidth = notchWidth
         self.notchHeight = notchHeight
         self.timer = timer
         self.shelf = shelf
+        self.water = water
     }
 
     var isOpen: Bool { mode != .collapsed }
@@ -139,7 +149,7 @@ final class NotchModel: ObservableObject {
         case .collapsed:
             if sessions.isEmpty && !timerInEar { return CGSize(width: hasNotch ? notchWidth : 0, height: notchHeight) }
             return CGSize(width: notchWidth + 2 * earWidth(sessions), height: notchHeight)
-        case .timerPeek:
+        case .timerPeek, .waterPeek:
             return CGSize(width: openWidth, height: bandHeight + Self.timerPeekHeight)
         case .peek:
             let rows = max(1, Self.peekList(sessions).count)
@@ -151,6 +161,8 @@ final class NotchModel: ObservableObject {
                 return CGSize(width: openWidth, height: bandHeight + CGFloat(rows) * Self.rowHeight + 2 * Self.listPadding)
             case .timer:
                 return CGSize(width: openWidth, height: bandHeight + (timer.page == .pomodoro ? Self.timerHeight : Self.timerHeight - 30))
+            case .water:
+                return CGSize(width: openWidth, height: bandHeight + Self.waterHeight)
             case .shelf:
                 return CGSize(width: openWidth, height: bandHeight + shelfHeight)
             }
@@ -586,6 +598,7 @@ struct OpenPanel: View {
         switch model.mode {
         case .peek: return "peek"
         case .timerPeek: return "timer-peek"
+        case .waterPeek: return "water-peek"
         default: return "tab-" + model.tab.rawValue
         }
     }
@@ -597,10 +610,12 @@ struct OpenPanel: View {
             switch model.mode {
             case .peek: ClaudeList(model: model, sessions: NotchModel.peekList(sessions))
             case .timerPeek: TimerPeekCard(model: model, timer: timer)
+            case .waterPeek: WaterPeekCard(model: model, water: model.water)
             default:
                 switch model.tab {
                 case .claude: ClaudeList(model: model, sessions: sessions)
                 case .timer: TimerPage(model: model, timer: timer)
+                case .water: WaterPage(water: model.water)
                 case .shelf: ShelfPage(model: model, shelf: shelf)
                 }
             }
