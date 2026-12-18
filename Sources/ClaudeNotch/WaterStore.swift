@@ -28,13 +28,20 @@ final class WaterStore: ObservableObject {
     static let intervals = [15, 30, 45, 60]     // minutes between reminders
     static let presets = [
         Preset(title: "+250", ml: 250, help: "A glass, or about a quarter of your bottle"),
-        Preset(title: "+500", ml: 500, help: "Half your bottle"),
         Preset(title: "Bottle 1 L", ml: 1000, help: "You finished (and refilled) your 1 L bottle"),
         Preset(title: "Shake", ml: 350, help: "A protein shake (about 350 ml of water)"),
     ]
     static let keepDays = 90
 
     @Published private(set) var drinks: [Drink] = []
+    /// The Custom picker: whether it's showing, and the amount it logs (remembered).
+    @Published var customOpen = false
+    @Published var customAmount = 150 {
+        didSet {
+            let clamped = min(max(customAmount, 50), 2000)
+            if clamped != customAmount { customAmount = clamped } else { save() }
+        }
+    }
     @Published private(set) var nextReminder: Date?
     @Published var remindersOn = true { didSet { changed() } }
     @Published var interval = 45 {
@@ -160,6 +167,17 @@ final class WaterStore: ObservableObject {
         changed()
     }
 
+    /// Steps of 50 ml up to 500, then 100 ml (a 150 ml cup and a 1.5 L bottle both stay a few taps away).
+    func nudgeCustom(up: Bool) {
+        let step = (up ? customAmount >= 500 : customAmount > 500) ? 100 : 50
+        customAmount += up ? step : -step
+    }
+
+    func logCustom() {
+        log(customAmount)
+        customOpen = false
+    }
+
     func snooze(minutes: Int = 10) {
         lastReminder = now()
         snoozedUntil = now().addingTimeInterval(TimeInterval(minutes * 60))
@@ -268,6 +286,7 @@ final class WaterStore: ObservableObject {
         var lastReminder: Date?, snoozedUntil: Date?
         var gymBonus: Int?, gymWeekdays: [Int]?, gymOverrides: [String: Bool]?, lastGymCueDay: String?
         var version: Int?
+        var customAmount: Int?
     }
 
     /// Settings saved before this version used the first draft's defaults (2.5 L, 30 min): move to the new ones.
@@ -278,7 +297,7 @@ final class WaterStore: ObservableObject {
         let state = Saved(drinks: drinks, remindersOn: remindersOn, interval: interval, goal: goal,
                           lastReminder: lastReminder, snoozedUntil: snoozedUntil, gymBonus: gymBonus,
                           gymWeekdays: gymWeekdays.sorted(), gymOverrides: gymOverrides, lastGymCueDay: lastGymCueDay,
-                          version: Self.version)
+                          version: Self.version, customAmount: customAmount)
         if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: "water") }
     }
 
@@ -289,6 +308,7 @@ final class WaterStore: ObservableObject {
         drinks = s.drinks
         remindersOn = s.remindersOn
         lastReminder = s.lastReminder
+        customAmount = s.customAmount ?? customAmount
         snoozedUntil = s.snoozedUntil
         if (s.version ?? 1) >= Self.version {
             interval = s.interval

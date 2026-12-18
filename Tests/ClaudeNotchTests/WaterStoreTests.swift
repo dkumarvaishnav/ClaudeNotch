@@ -191,6 +191,30 @@ import Testing
         sub.cancel()
     }
 
+    @Test func customAmountLogsAnythingAndIsRemembered() {
+        let clock = Clock()
+        let suite = UUID().uuidString
+        let water = make(clock, suite: suite)
+        water.customOpen = true
+        water.customAmount = 150
+        water.logCustom()
+        #expect(water.todayTotal == 150)
+        #expect(!water.customOpen)
+        water.nudgeCustom(up: true)                 // 150 → 200
+        #expect(water.customAmount == 200)
+        water.customAmount = 500
+        water.nudgeCustom(up: true)                 // above 500 the steps are 100
+        #expect(water.customAmount == 600)
+        water.nudgeCustom(up: false)
+        #expect(water.customAmount == 500)
+        water.nudgeCustom(up: false)
+        #expect(water.customAmount == 450)
+        water.customAmount = 10
+        #expect(water.customAmount == 50)           // never below 50 ml
+        water.customAmount = 330
+        #expect(make(clock, suite: suite).customAmount == 330)
+    }
+
     @Test func amounts() {
         #expect(WaterStore.amount(750) == "750 ml")
         #expect(WaterStore.amount(2000) == "2 L")

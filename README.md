@@ -74,7 +74,7 @@ Timers survive a restart of the app; a countdown that ran out while it was close
 
 ![water](docs/water.png)
 
-Log what you drink: **+250**, **+500**, **Bottle 1 L** (tap it each time you finish and refill a 1 L bottle) or **Shake** (350 ml). ↩ takes the last one back. Today's total fills toward your goal: **3.5 L on rest days, +1 L on gym days**. Toggle today with **Gym day / Rest day**, set your usual training days under **Gym Days** in the notch menu, and change the rest-day goal with − / +. The week chart shows the last 7 days against each day's own goal; full days turn green.
+Log what you drink: **+250**, **Bottle 1 L** (tap it each time you finish and refill a 1 L bottle), **Shake** (350 ml), or **Custom** for any other amount: pick it with − / + (50 ml steps up to 500, then 100) and press **Log**; it remembers your last one. ↩ takes the last one back. Today's total fills toward your goal: **3.5 L on rest days, +1 L on gym days**. Toggle today with **Gym day / Rest day**, set your usual training days under **Gym Days** in the notch menu, and change the rest-day goal with − / +. The week chart shows the last 7 days against each day's own goal; full days turn green.
 
 **Reminders** come every 15, 30, 45 or 60 minutes (45 by default), counted from your last drink, so logging resets the clock. They run on a late schedule, **10:30 to 1:00**, and a day's log runs from 5:00 to 5:00, so a glass after midnight still counts toward the day you're in. They wait while you're away from the Mac (no input for 3 minutes, or the screen is locked), so they never pile up.
 

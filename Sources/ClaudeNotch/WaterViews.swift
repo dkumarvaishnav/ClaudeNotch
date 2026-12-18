@@ -33,14 +33,31 @@ struct WaterPage: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
                 Spacer()
-                ForEach(WaterStore.presets, id: \.self) { preset in
-                    PillButton(title: preset.title, style: preset.ml == 1000 ? .primary(Palette.water) : .secondary) { water.log(preset.ml) }
-                        .help(preset.help)
+                if water.customOpen {
+                    // Pick any amount with clicks (no typing needed in the notch).
+                    RoundIcon(symbol: "minus") { water.nudgeCustom(up: false) }
+                    Text("\(water.customAmount) ml")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 72)
+                        .contentTransition(.numericText())
+                        .animation(.smooth(duration: 0.2), value: water.customAmount)
+                    RoundIcon(symbol: "plus") { water.nudgeCustom(up: true) }
+                    PillButton(title: "Log", style: .primary(Palette.water)) { water.logCustom() }
+                    RoundIcon(symbol: "xmark") { water.customOpen = false }
+                        .help("Back to the quick buttons")
+                } else {
+                    ForEach(WaterStore.presets, id: \.self) { preset in
+                        PillButton(title: preset.title, style: preset.ml == 1000 ? .primary(Palette.water) : .secondary) { water.log(preset.ml) }
+                            .help(preset.help)
+                    }
+                    PillButton(title: "Custom") { water.customOpen = true }
+                        .help("Log any amount, like 150 ml or 330 ml")
+                    RoundIcon(symbol: "arrow.uturn.backward") { water.undo() }
+                        .disabled(water.today.isEmpty)
+                        .opacity(water.today.isEmpty ? 0.35 : 1)
+                        .help("Undo the last drink")
                 }
-                RoundIcon(symbol: "arrow.uturn.backward") { water.undo() }
-                    .disabled(water.today.isEmpty)
-                    .opacity(water.today.isEmpty ? 0.35 : 1)
-                    .help("Undo the last drink")
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
